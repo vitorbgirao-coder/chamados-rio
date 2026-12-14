@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="X-UA-Compatible" content="IE=Edge">
+<title>Chamados Expansão RIO</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css?v=1.0.0">
+<script src="config.js?v=1.0.0"></script>
+</head>
+<body>
+
+<!-- carregando / erro / entrada -->
+<div class="entrada" id="telaEntrada">
+  <img src="assets/logo-branca.png" alt="Radix">
+  <div class="verde"></div>
+  <div id="entradaConteudo"><div class="giro" style="margin:0 auto 16px"></div><p>Carregando…</p></div>
+</div>
+
+<div class="app oculto" id="app">
+  <div class="topo">
+    <img src="assets/logo-branca.png" alt="Radix">
+    <div class="titulo">Chamados<small>Expansão RIO</small></div>
+    <div class="abas" id="abas">
+      <button data-v="kanban" class="ativo" title="Kanban"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="10" rx="1.5"/><rect x="17" y="4" width="4" height="13" rx="1.5"/></svg><em>Kanban</em></button>
+      <button data-v="tabela" title="Tabela"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/></svg><em>Tabela</em></button>
+    </div>
+    <span class="esp"></span>
+    <div class="sync" id="sync"><i></i><span id="syncTxt">Sincronizado</span></div>
+    <button class="icobtn" id="btnAtualizar" title="Atualizar agora"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+    <button class="tc oculto" id="btnTelaCheia" title="Abrir em janela grande">⤢ Tela cheia</button>
+    <button class="perfil" id="btnPerfil" title="Analista"><div class="av" id="avTopo"></div><span id="nomeTopo"></span></button>
+  </div>
+
+  <div id="faixas"></div>
+
+  <section id="vKanban" style="display:flex;flex-direction:column;flex:1;min-height:0">
+    <div class="barra">
+      <h2 id="tituloK">Meus chamados</h2>
+      <div class="seg" id="segQuem"><button data-q="meus" class="ativo">Meus</button><button data-q="todos">Todos os analistas</button></div>
+      <div class="busca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="buscaK" placeholder="Buscar ID, demanda, tag, solicitante…"></div>
+      <span class="esp"></span><span class="contador" id="contK"></span>
+    </div>
+    <div class="statusabas" id="statusAbas"></div>
+    <div class="kanban" id="kanban"></div>
+  </section>
+
+  <section id="vTabela" style="display:none;flex-direction:column;flex:1;min-height:0">
+    <div class="barra">
+      <h2>Todos os chamados</h2>
+      <div class="seg" id="segBase"><button data-b="ativos" class="ativo">Base ativa</button><button data-b="historico">Histórico</button><button data-b="tudo">Tudo</button></div>
+      <div class="busca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="buscaT" placeholder="Buscar em todos os campos…"></div>
+      <select class="sel" id="fStatus"></select>
+      <select class="sel" id="fResp"></select>
+      <span class="esp"></span><span class="contador" id="contT"></span>
+      <div class="colmenu"><button class="btn s" id="btnColunas">Colunas</button><div class="painel oculto" id="painelColunas"></div></div>
+    </div>
+    <div class="tabwrap" id="tabwrap">
+      <table><thead><tr id="cabT"></tr></thead><tbody id="corpoT"></tbody></table>
+      <div class="cartaolista" id="listaT"></div>
+    </div>
+  </section>
+</div>
+
+<div class="veu" id="veu"></div>
+<aside class="gaveta" id="gaveta" aria-label="Detalhes do chamado"></aside>
+<div class="toast" id="toast"><i id="toastIco">✓</i><div id="toastTxt"></div></div>
+
+<script src="app.js?v=1.0.0"></script>
+</body>
+</html>
