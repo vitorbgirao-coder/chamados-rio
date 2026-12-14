@@ -16,7 +16,7 @@
                      "Pendente": "p-pendente", "Concluído": "p-concluido", "Cancelado": "p-cancelado" };
   const FECHADOS = ["Concluído", "Cancelado"];
   const COLS_PADRAO = ["Status", "ID_Chamado", "Demanda", "Categoria", "Superintendência", "Responsável",
-                       "Solicitante", "Aberto em", "Encerrado em", "Prazo"];
+                       "Solicitante", "Aberto em", "Encerrado em", "Prazo", "Link"];
   const LONGAS = ["Demanda", "Observações", "Link", "Tag Infra", "Nome do ponto / Nome da tela", "Equipamento"];
 
   /* ===================== utilidades ===================== */
@@ -74,8 +74,8 @@
     const achado = CFG.status.find((x) => semAcento(x) === semAcento(t));
     return achado || t;
   }
-  function linhaParaChamado(cols, row, origem, idx) {
-    const c = { _origem: origem, _idx: idx, _raw: {} };
+  function linhaParaChamado(cols, row, origem, idx, url) {
+    const c = { _origem: origem, _idx: idx, _raw: {}, _url: url || "" };
     cols.forEach((k, j) => {
       if (!k) return;
       const v = row[j];
@@ -92,7 +92,7 @@
   }
   function montarDados(bruto) {
     const conv = (bloco, origem) => bloco.rows
-      .map((r, i) => linhaParaChamado(bloco.cols, r, origem, i))
+      .map((r, i) => linhaParaChamado(bloco.cols, r, origem, i, bloco.links && bloco.links[i]))
       .filter((c) => c.ID_Chamado || c.Demanda);
     return {
       colsA: bruto.ativos.cols.filter(Boolean),
@@ -157,12 +157,27 @@
         let cat = null;
         if (!tc.isNullObject) { cat = tc.getDataBodyRange().load("values"); await ctx.sync(); }
         const bloco = (x) => ({ cols: x.h.values[0].map((v) => String(v || "").trim()), rows: x.b.values });
+        const r = { ativos: bloco(lidos.ativos), historico: bloco(lidos.historico) };
+        r.ativos.links = await FonteExcel.lerLinks(CFG.tabelas.ativos, r.ativos.cols);
+        r.historico.links = await FonteExcel.lerLinks(CFG.tabelas.historico, r.historico.cols);
         return {
-          ativos: bloco(lidos.ativos),
-          historico: bloco(lidos.historico),
+          ativos: r.ativos,
+          historico: r.historico,
           categorias: cat ? cat.values.map((r) => String(r[0] || "").trim()).filter(Boolean) : []
         };
       });
+    },
+
+    /* Endereços dos hiperlinks da coluna "Link" (a célula mostra o nome do arquivo; o endereço fica por trás) */
+    async lerLinks(tabela, cols) {
+      if (!cols.includes("Link")) return [];
+      try {
+        return await Excel.run(async (ctx) => {
+          const p = ctx.workbook.tables.getItem(tabela).columns.getItem("Link").getDataBodyRange().getCellProperties({ hyperlink: true });
+          await ctx.sync();
+          return p.value.map((l) => (l[0] && l[0].hyperlink && l[0].hyperlink.address) || "");
+        });
+      } catch (e) { return []; }
     },
 
     /* op = { origem, id, linha, demanda, alteracoes:{col:valor}, base:{col:valorCelulaOriginal}, statusNovo } */
@@ -206,7 +221,26 @@
           if (!mesmoValor(v, atual._raw[k])) escritas.push([k, j, v]);
         });
         if (novo.Status !== atual.Status) escritas.push(["Status", ci("Status"), novo.Status]);
+
+        // coluna Link: o texto aparece na célula e o endereço fica no hiperlink
+        const alt = op.alteracoes || {};
+        let linkOp = null;
+        if (ci("Link") >= 0 && ("Link" in alt || "__url" in alt)) {
+          const cel = b.getCell(i, ci("Link"));
+          cel.load("hyperlink");
+          await ctx.sync();
+          const urlAtual = (cel.hyperlink && cel.hyperlink.address) || "";
+          const url = "__url" in alt ? String(alt.__url || "").trim() : urlAtual;
+          const texto = "Link" in alt ? String(alt.Link || "") : String(atual.Link || "");
+          linkOp = { cel, url, texto, tirar: !url && !!urlAtual };
+          if (url) { const k = escritas.findIndex((e) => e[0] === "Link"); if (k >= 0) escritas.splice(k, 1); }
+        }
+        if (linkOp && linkOp.url) linkOp.cel.hyperlink = { address: linkOp.url, textToDisplay: linkOp.texto || linkOp.url };
+        if (linkOp && linkOp.tirar) linkOp.cel.clear(Excel.ClearApplyTo.hyperlinks);
+        if (linkOp && (linkOp.url || linkOp.tirar) && !escritas.some((e) => e[0] === "Link")) escritas.push(["Link", -1, null]);
+
         escritas.forEach(([k, j, v]) => {
+          if (j < 0) return;
           const cel = b.getCell(i, j);
           if (DATAS.includes(k) && v !== "") cel.numberFormat = [[SO_DATA.includes(k) ? "dd/mm/yyyy" : "dd/mm/yyyy hh:mm"]];
           cel.values = [[v]];
@@ -441,7 +475,7 @@
       <div class="meta">
         ${sup ? `<span>${ICO.pin}${esc(sup)}</span>` : ""}
         ${d != null ? `<span title="Aberto em ${dataBR(c["Aberto em"])}">${ICO.rel}${d === 0 ? "hoje" : d + "d"}</span>` : ""}
-        ${c.Link ? `<span title="Possui link/anexo">${ICO.clip}</span>` : ""}
+        ${c.Link || c._url ? (linksDoChamado(c).length ? `<a class="link-ext clip" data-url="${esc(linksDoChamado(c)[0].url)}" href="${esc(linksDoChamado(c)[0].url)}" title="Abrir: ${esc(linksDoChamado(c)[0].rotulo)}">${ICO.clip}</a>` : `<span title="Possui anexo">${ICO.clip}</span>`) : ""}
         ${c["Observações"] ? `<span title="Possui observações">${ICO.nota}</span>` : ""}
         ${pz ? `<span class="prazo ${venc ? "venc" : ""}">${venc ? "Vencido " : "Prazo "}${dataBR(pz, false).slice(0, 5)}</span>` : ""}
         ${estado.quem === "todos" ? `<div class="av ${c["Responsável"] ? "" : "sem"}" title="${esc(c["Responsável"] || "Sem responsável")}">${c["Responsável"] ? iniciais(c["Responsável"]) : "–"}</div>` : ""}
@@ -490,6 +524,7 @@
     if (k === "Responsável") return v ? `<div class="resp"><div class="av">${iniciais(v)}</div>${esc(v)}</div>` : `<span class="mutado">—</span>`;
     if (v instanceof Date) return dataBR(v, !SO_DATA.includes(k));
     if (k === "Horas pendente") return v ? fmtH(v) : "—";
+    if (k === "Link") { const ls = linksDoChamado(c); if (ls.length) return `<div class="links">${ls.map(chipLink).join("")}</div>`; }
     if (LONGAS.includes(k)) return `<div>${esc(v || "—")}</div>`;
     return v ? esc(v) : `<span class="mutado">—</span>`;
   }
@@ -530,7 +565,7 @@
     const txt = (k, rows, ph = "") => tem(k) ? `<div class="campo l2"><label>${esc(k)}</label><textarea data-k="${esc(k)}" rows="${rows}" placeholder="${ph}" ${bloq}>${esc(c[k] || "")}</textarea></div>` : "";
     const ro = (k, comHora = true) => tem(k) ? `<div class="campo"><label>${esc(k)}<span class="auto">automático</span></label><div class="ro">${dataBR(c[k], comHora)}</div></div>` : "";
     const saida = ativo && FECHADOS.includes(c.Status) && c["Encerrado em"] ? new Date(c["Encerrado em"].getTime() + CFG.diasArquivamento * 864e5) : null;
-    const links = c.Link ? esc(c.Link).replace(/(https?:\/\/[^\s<]+)/g, (u) => `<a href="${u}" target="_blank" rel="noopener">abrir link ↗</a>`).replace(/\n/g, "<br>") : "";
+    const links = linksDoChamado(c);
 
     $("#gaveta").innerHTML = `
     <div class="g-topo">
@@ -565,7 +600,8 @@
       <div class="grupo"><h4>Solicitação</h4><div class="campos">
         ${inp("Solicitante", true)}
         ${txt("Demanda", 4)}
-        ${tem("Link") ? `<div class="campo l2"><label>Link / anexos</label><textarea data-k="Link" rows="2" ${bloq}>${esc(c.Link || "")}</textarea>${links.includes("<a") ? `<div class="ro">${links}</div>` : ""}</div>` : ""}
+        ${tem("Link") ? `<div class="campo l2"><label>Link / anexos</label>${links.length ? `<div class="links">${links.map(chipLink).join("")}</div>` : ""}<textarea data-k="Link" rows="2" placeholder="Nome do arquivo ou descrição" ${bloq}>${esc(c.Link || "")}</textarea></div>
+        <div class="campo l2"><label>Endereço do link (URL)</label><input data-k="__url" type="url" placeholder="https://…" value="${esc(c._url || "")}" ${bloq}></div>` : ""}
         ${txt("Observações", 3, "Anotações do atendimento")}
         ${estado.dados.colsA.filter((k) => !["ID_Chamado", "Status", "Responsável", "Categoria", "Prazo", "Projeto", "Superintendência", "Equipamento", "Tag Infra", "Nome do ponto / Nome da tela", "Solicitante", "Demanda", "Link", "Observações", "Horas pendente"].concat(DATAS).includes(k)).map((k) => inp(k, true)).join("")}
       </div></div>
@@ -585,9 +621,9 @@
       if (k === "Status") { if (v !== c.Status) { statusNovo = v; base.Status = estado.aberto.base.Status; } return; }
       if (el.type === "date") v = v ? new Date(+v.slice(0, 4), +v.slice(5, 7) - 1, +v.slice(8, 10)) : null;
       else v = v.replace(/\r/g, "").trim();
-      const antes = DATAS.includes(k) ? (c[k] ? isoData(c[k]) : "") : (c[k] || "");
+      const antes = k === "__url" ? (c._url || "") : DATAS.includes(k) ? (c[k] ? isoData(c[k]) : "") : (c[k] || "");
       const depois = DATAS.includes(k) ? (v ? isoData(v) : "") : v;
-      if (antes !== depois) { alt[k] = v; base[k] = estado.aberto.base[k]; }
+      if (antes !== depois) { alt[k] = v; if (k !== "__url") base[k] = estado.aberto.base[k]; }
     });
     return { alt, base, statusNovo };
   }
@@ -601,7 +637,7 @@
     try {
       const r = await fonte.salvar({ origem: c._origem, id: c.ID_Chamado, linha: c._idx, demanda: c.Demanda, alteracoes: alt, base, statusNovo });
       fechar();
-      avisar(`${c.ID_Chamado}: ${r.campos.length} campo(s) gravado(s) na planilha`, r.campos.join(", ") + (r.mud.length ? " · " + r.mud.join(" · ") : ""));
+      avisar(`${c.ID_Chamado}: ${r.campos.length} campo(s) gravado(s) na planilha`, r.campos.map((x) => (x === "Link" && "__url" in alt ? "Link (endereço)" : x)).join(", ") + (r.mud.length ? " · " + r.mud.join(" · ") : ""));
       await recarregar();
     } catch (e) {
       btn.disabled = false; btn.textContent = "Salvar";
@@ -689,6 +725,27 @@
     }
   }
 
+  /* ===================== links ===================== */
+  function abrirLink(url) {
+    try {
+      if (window.Office && Office.context && Office.context.ui && Office.context.ui.openBrowserWindow) { Office.context.ui.openBrowserWindow(url); return; }
+    } catch (e) { /* usa o fallback */ }
+    window.open(url, "_blank", "noopener");
+  }
+  const ehUrl = (u) => /^(https?:\/\/|mailto:)/i.test(String(u || "").trim());
+  function linksDoChamado(c) {
+    const lista = [];
+    if (ehUrl(c._url)) lista.push({ url: c._url, rotulo: (c.Link || "").split(/\n/)[0].trim() || c._url });
+    (String(c.Link || "").match(/https?:\/\/[^\s<]+/g) || []).forEach((u) => { if (!lista.some((l) => l.url === u)) lista.push({ url: u, rotulo: u }); });
+    return lista;
+  }
+  const curto = (t, n = 60) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
+  const chipLink = (l) => `<a class="link-ext" href="${esc(l.url)}" data-url="${esc(l.url)}" title="${esc(l.url)}">↗ ${esc(curto(l.rotulo))}</a>`;
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest(".link-ext"); if (!a) return;
+    e.preventDefault(); e.stopPropagation(); abrirLink(a.dataset.url);
+  }, true);
+
   /* ===================== avisos ===================== */
   function avisar(t, sub, ehErro) {
     $("#toastTxt").innerHTML = esc(t) + (sub ? `<small>${esc(sub)}</small>` : "");
@@ -736,7 +793,7 @@
   }
   function abrirTelaCheia() {
     const url = location.origin + location.pathname + "?dialogo=1";
-    Office.context.ui.displayDialogAsync(url, { height: 92, width: 92, displayInIframe: true }, (r) => {
+    Office.context.ui.displayDialogAsync(url, { height: 100, width: 100, displayInIframe: true }, (r) => {
       if (r.status !== Office.AsyncResultStatus.Succeeded) { avisar("Não foi possível abrir a tela cheia", r.error && r.error.message, true); return; }
       dialogo = r.value;
       dialogo.addEventHandler(Office.EventType.DialogMessageReceived, (arg) => Mensageiro.receber(arg.message, async (m) => {

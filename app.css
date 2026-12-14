@@ -211,3 +211,11 @@ body.estreito .tempo{grid-template-columns:1fr 1fr}
 .perfis small{opacity:.75;font-size:12px}
 .giro{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:var(--verde);animation:giro .8s linear infinite;margin-bottom:16px}
 @keyframes giro{to{transform:rotate(360deg)}}
+
+/* links clicáveis */
+.links{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}
+.link-ext{display:inline-flex;align-items:center;gap:6px;color:var(--roxo);font-weight:700;text-decoration:none;background:var(--roxo-50);border:1px solid var(--roxo-150);border-radius:8px;padding:6px 10px;width:fit-content;max-width:100%;word-break:break-all;font-size:12.5px}
+.link-ext:hover{background:var(--verde-100);border-color:var(--verde)}
+td .links{margin:0} td .link-ext{padding:3px 8px;font-size:12px}
+.card .meta a.clip{color:var(--roxo);display:flex;align-items:center;padding:2px;border-radius:5px;background:none;border:0}
+.card .meta a.clip:hover{background:var(--verde-100)}
